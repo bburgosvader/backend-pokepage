@@ -7,17 +7,15 @@ import { config } from "./config.js";
 import storeRouter from "./routes/storeRoutes.js";
 import { initializeAccounts } from "./services/accounts.js";
 import testRouter from "./routes/testRoutes.js";
-import movieRouter from "./routes/movieRoutes.js";
 import cardRouter from "./routes/cardRoutes.js";
 
 const app = express();
 
 app.use(express.json());
-app.use(cors({ origin: "http://localhost:5173" }));
+app.use(cors({ origin: config.frontendUrls }));
 
 app.use("/api/v1", storeRouter);
 app.use("/api/v1/test", testRouter);
-app.use("/api/v1/movies", movieRouter);
 app.use("/api/v1/cards", cardRouter);
 
 const swaggerFile = JSON.parse(readFileSync("./swagger-output.json", "utf-8"));
