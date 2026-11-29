@@ -4,6 +4,32 @@ API REST de la tienda de cartas Pokémon **PokéStore**. Gestiona el catálogo d
 
 El frontend (React + Vite) está en un repositorio aparte y consume esta API. En producción, el frontend se despliega en **Vercel** y este backend en **Render**.
 
+## Links
+
+### Producción
+
+| Qué | URL |
+|---|---|
+| Tienda (frontend, Vercel) | https://poke-page-react.vercel.app/ |
+| Panel de administración | https://poke-page-react.vercel.app/admin |
+| Backend (Render) | https://backend-pokepage.onrender.com/ |
+| Base de la API | https://backend-pokepage.onrender.com/api/v1 |
+| Documentación Swagger | https://backend-pokepage.onrender.com/api-docs |
+| Ejemplo: catálogo de cartas | https://backend-pokepage.onrender.com/api/v1/cards |
+
+> Render apaga el backend cuando no recibe tráfico. La primera petición después de un rato puede tardar entre 30 y 60 segundos mientras el servidor vuelve a arrancar.
+
+### Desarrollo local
+
+| Qué | URL |
+|---|---|
+| Tienda (frontend, `npm run dev` en el repositorio del front) | http://localhost:5173 |
+| Backend (`npm run dev` en este repositorio) | http://localhost:3000 |
+| Base de la API | http://localhost:3000/api/v1 |
+| Documentación Swagger | http://localhost:3000/api-docs |
+
+La URL raíz del backend (`/`) no tiene contenido. Para probar la API usa `/api/v1/...` o Swagger.
+
 ## Tecnologías
 
 - **Node.js** + **TypeScript** (módulos ES)
@@ -179,7 +205,7 @@ Al arrancar (o al ejecutar `npm run seed`), el servidor crea las cuentas que tod
 
 ## Documentación Swagger
 
-La interfaz de Swagger está en `/api-docs`, por ejemplo `http://localhost:3000/api-docs` en local o `https://<tu-backend>.onrender.com/api-docs` en Render. Se sirve a partir de `swagger-output.json` (OpenAPI 3) y usa el mismo servidor desde el que se abre, así que "Try it out" funciona tanto en local como en producción.
+La interfaz de Swagger está en `/api-docs`: https://backend-pokepage.onrender.com/api-docs en producción o http://localhost:3000/api-docs en local. Se sirve a partir de `swagger-output.json` (OpenAPI 3) y usa el mismo servidor desde el que se abre, así que "Try it out" funciona tanto en local como en producción.
 
 Para probar las rutas protegidas:
 
@@ -191,20 +217,22 @@ Para probar las rutas protegidas:
 
 ## Despliegue
 
-| Parte | Plataforma | Variables necesarias |
-|---|---|---|
-| Backend | Render (`npm run build` y `npm start`) | `JWT_SECRET`, `MONGO_URI`, `FRONTEND_URL` (con el dominio de Vercel), `NODE_ENV=production`, `POKESTORE_ADMIN_PASSWORD` |
-| Frontend | Vercel | `VITE_API_URL` (con la URL de Render, sin `/` al final) |
+| Parte | Plataforma | URL | Variables necesarias |
+|---|---|---|---|
+| Backend | Render (`npm run build` y `npm start`) | https://backend-pokepage.onrender.com | `JWT_SECRET`, `MONGO_URI`, `FRONTEND_URL=https://poke-page-react.vercel.app`, `NODE_ENV=production`, `POKESTORE_ADMIN_PASSWORD` |
+| Frontend | Vercel | https://poke-page-react.vercel.app | `VITE_API_URL=https://backend-pokepage.onrender.com` (sin `/` al final) |
 
 `VITE_API_URL` se incluye al compilar el frontend, así que después de cambiarla hay que volver a desplegar en Vercel.
 
 ## CORS
 
-El servidor solo acepta peticiones desde los orígenes definidos en `FRONTEND_URL` (por defecto, `http://localhost:5173`). En producción debe incluir el dominio de Vercel, por ejemplo:
+El servidor solo acepta peticiones desde los orígenes definidos en `FRONTEND_URL` (por defecto, `http://localhost:5173`). En producción debe incluir el dominio de Vercel. Para aceptar a la vez el frontend local y el desplegado:
 
 ```
-FRONTEND_URL=http://localhost:5173,https://<tu-frontend>.vercel.app
+FRONTEND_URL=http://localhost:5173,https://poke-page-react.vercel.app
 ```
+
+Cada origen va sin rutas: `https://poke-page-react.vercel.app`, no `https://poke-page-react.vercel.app/admin`.
 
 ## Autores
 
