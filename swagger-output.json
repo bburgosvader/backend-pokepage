@@ -1,52 +1,381 @@
 {
-  "swagger": "2.0",
+  "openapi": "3.0.3",
   "info": {
-    "title": "API de ejemplo",
-    "description": "Documentación de la API de ejemplo de un servicio node.js",
-    "version": "1.0.0"
+    "title": "PokéStore API",
+    "version": "1.0.0",
+    "description": "API de la tienda de cartas Pokémon. Para usar las rutas protegidas: ejecuta **POST /api/v1/auth/iniciar-sesion**, copia el `token` de la respuesta y pégalo en el botón **Authorize** (sin escribir \"Bearer\"). Las rutas de admin requieren una cuenta con rol `admin`."
   },
-  "host": "localhost:3000",
-  "basePath": "/",
-  "tags": [],
-  "schemes": [
-    "http"
+  "servers": [{ "url": "/", "description": "Servidor actual" }],
+  "tags": [
+    { "name": "Cartas", "description": "Catálogo público" },
+    { "name": "Autenticación", "description": "Registro, inicio de sesión y perfil" },
+    { "name": "Admin - Cartas", "description": "Gestión del catálogo (requiere rol admin)" },
+    { "name": "Admin - Usuarios", "description": "Gestión de cuentas (requiere rol admin)" },
+    { "name": "Test", "description": "Ruta de prueba del token" }
   ],
-  "consumes": [],
-  "produces": [],
-  "paths": {
-    "/api/v1/auth/login": {
-      "post": {
-        "tags": [],
-        "description": "",
-        "parameters": [
-          {
-            "name": "obj",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "email": {
-                  "type": "string",
-                  "example": "any"
-                },
-                "password": {
-                  "type": "string",
-                  "example": "any"
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+    },
+    "schemas": {
+      "Card": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "example": "pikachu" },
+          "type": { "type": "string", "example": "electrico" },
+          "name": { "type": "string", "example": "Pikachu" },
+          "price": { "type": "integer", "example": 15000 },
+          "image": { "type": "string", "example": "https://images.pokemontcg.io/base1/58.png" }
+        }
+      },
+      "CardInput": {
+        "type": "object",
+        "required": ["name", "type", "price"],
+        "properties": {
+          "name": { "type": "string", "maxLength": 40, "example": "Mewtwo" },
+          "type": {
+            "type": "string",
+            "enum": ["fuego", "agua", "planta", "electrico", "psiquico", "normal", "lucha"],
+            "example": "psiquico"
           },
-          "401": {
-            "description": "Unauthorized"
+          "price": { "type": "integer", "minimum": 1, "example": 45000 },
+          "image": {
+            "type": "string",
+            "description": "Opcional. Si se omite se usa /img/poke-bola.png",
+            "example": "https://images.pokemontcg.io/base1/10.png"
           }
         }
+      },
+      "Credentials": {
+        "type": "object",
+        "required": ["email", "password"],
+        "properties": {
+          "email": { "type": "string", "format": "email", "example": "admin@pokestore.cl" },
+          "password": { "type": "string", "example": "Pokemon123!" }
+        }
+      },
+      "RegisterInput": {
+        "type": "object",
+        "required": ["nombre", "email", "password"],
+        "properties": {
+          "nombre": { "type": "string", "maxLength": 60, "example": "Ash" },
+          "email": { "type": "string", "format": "email", "example": "ash@pokestore.cl" },
+          "password": { "type": "string", "minLength": 6, "example": "pikachu123" }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "email": { "type": "string", "example": "admin@pokestore.cl" },
+          "nombre": { "type": "string", "example": "Administrador" },
+          "rol": { "type": "string", "enum": ["user", "admin"], "example": "admin" },
+          "token": { "type": "string", "description": "JWT válido por 1 hora" }
+        }
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "email": { "type": "string", "example": "felipe@pokestore.cl" },
+          "nombre": { "type": "string", "example": "Felipe" },
+          "blocked": { "type": "boolean", "example": false },
+          "rol": { "type": "string", "example": "user" }
+        }
+      },
+      "Ok": {
+        "type": "object",
+        "properties": { "ok": { "type": "boolean", "example": true } }
+      },
+      "Error": {
+        "type": "object",
+        "properties": { "error": { "type": "string", "example": "Inicia sesión nuevamente." } }
+      }
+    },
+    "parameters": {
+      "CardId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string" },
+        "example": "pikachu"
+      },
+      "UserEmail": {
+        "name": "email",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string", "format": "email" },
+        "example": "felipe@pokestore.cl"
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Datos inválidos",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "Unauthorized": {
+        "description": "Falta el token, es inválido, expiró o la cuenta fue bloqueada",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "Forbidden": {
+        "description": "La cuenta no es administrador",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "NotFound": {
+        "description": "No encontrado",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
       }
     }
   },
-  "definitions": {}
+  "paths": {
+    "/api/v1/cards": {
+      "get": {
+        "tags": ["Cartas"],
+        "summary": "Listar todas las cartas",
+        "responses": {
+          "200": {
+            "description": "Catálogo completo",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Card" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cards/{id}": {
+      "get": {
+        "tags": ["Cartas"],
+        "summary": "Obtener una carta por id",
+        "parameters": [{ "$ref": "#/components/parameters/CardId" }],
+        "responses": {
+          "200": {
+            "description": "Carta encontrada",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Card" } } }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/api/v1/auth/registro": {
+      "post": {
+        "tags": ["Autenticación"],
+        "summary": "Crear una cuenta de usuario",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RegisterInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Cuenta creada; devuelve la sesión",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Session" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "409": {
+            "description": "El correo ya está registrado",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/iniciar-sesion": {
+      "post": {
+        "tags": ["Autenticación"],
+        "summary": "Iniciar sesión y obtener el token",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Credentials" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Sesión iniciada",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Session" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": {
+            "description": "Credenciales inválidas o cuenta bloqueada",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/perfil": {
+      "patch": {
+        "tags": ["Autenticación"],
+        "summary": "Cambiar el nombre de la cuenta actual",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["nombre"],
+                "properties": { "nombre": { "type": "string", "maxLength": 60, "example": "Ash Ketchum" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Nombre actualizado",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "properties": { "nombre": { "type": "string" } } }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/api/v1/admin/cards": {
+      "post": {
+        "tags": ["Admin - Cartas"],
+        "summary": "Agregar una carta",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CardInput" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "Carta creada",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Card" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/v1/admin/cards/{id}": {
+      "put": {
+        "tags": ["Admin - Cartas"],
+        "summary": "Editar una carta",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/CardId" }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CardInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Carta actualizada",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Card" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "delete": {
+        "tags": ["Admin - Cartas"],
+        "summary": "Eliminar una carta",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/CardId" }],
+        "responses": {
+          "200": {
+            "description": "Carta eliminada",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Ok" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/v1/admin/cards/reset": {
+      "post": {
+        "tags": ["Admin - Cartas"],
+        "summary": "Restaurar el catálogo original",
+        "description": "Borra todas las cartas y vuelve a cargar las originales.",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Catálogo restaurado",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Ok" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "tags": ["Admin - Usuarios"],
+        "summary": "Listar usuarios",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Usuarios no eliminados",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/User" } }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/v1/admin/users/{email}": {
+      "patch": {
+        "tags": ["Admin - Usuarios"],
+        "summary": "Bloquear o desbloquear un usuario",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserEmail" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["blocked"],
+                "properties": { "blocked": { "type": "boolean", "example": true } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Estado actualizado",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Ok" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "delete": {
+        "tags": ["Admin - Usuarios"],
+        "summary": "Eliminar un usuario",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UserEmail" }],
+        "responses": {
+          "200": {
+            "description": "Usuario eliminado",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Ok" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/v1/test": {
+      "get": {
+        "tags": ["Test"],
+        "summary": "Comprobar que el token es válido",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Token válido; devuelve los datos del token" },
+          "401": { "description": "Token no proporcionado" },
+          "403": { "description": "Token inválido o expirado" }
+        }
+      }
+    }
+  }
 }
