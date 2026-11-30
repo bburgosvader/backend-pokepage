@@ -1,5 +1,11 @@
 
 // Lista temporal para almacenar usuarios registrados
+//
+// Hoy esta lista solo se usa como datos semilla: initializeAccounts
+// (services/accounts.ts) crea estas cuentas en MongoDB si no existen, guardando
+// el hash de la contraseña. Los usuarios reales se leen siempre desde MongoDB.
+// Ojo: estas cuentas tienen rol "admin" y se crean en todos los entornos,
+// también en producción.
 
 import { Usuario } from "../types/user.js";
 
@@ -31,6 +37,8 @@ export const users: Usuario[] = [
   }
 ];
 
+// Búsqueda en memoria de la primera versión del login. Ya no se usa:
+// el inicio de sesión ahora consulta MongoDB (storeRoutes.ts).
 export const obtenerUsuarioPorEmailYContrasena = async (email: string, password: string): Promise<Usuario | undefined> => {
   return users.find(
     (u) => u.email === email && u.contraseña === password

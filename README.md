@@ -4,6 +4,8 @@ API REST de la tienda de cartas Pokémon **PokéStore**. Gestiona el catálogo d
 
 El frontend (React + Vite) está en un repositorio aparte y consume esta API. En producción, el frontend se despliega en **Vercel** y este backend en **Render**.
 
+> 📘 **Guía técnica:** [docs/GUIA-CONEXION-Y-AUTENTICACION.md](docs/GUIA-CONEXION-Y-AUTENTICACION.md) explica paso a paso la conexión a MongoDB, el hash de contraseñas, los tokens JWT, la protección de rutas y CORS.
+
 ## Links
 
 ### Producción
