@@ -29,7 +29,7 @@ Para instalar, ver los endpoints o desplegar, consulta el [README](../README.md)
 
 ```mermaid
 flowchart LR
-  F["Frontend React<br/>(Vercel / localhost:5173)"] -- "HTTP + JSON<br/>Authorization: Bearer &lt;token&gt;" --> B["Backend Express<br/>(Render / localhost:3000)"]
+  F["Frontend React<br/>(Vercel / localhost:5173)"] -- "HTTP + JSON<br/>Authorization: Bearer TOKEN" --> B["Backend Express<br/>(Render / localhost:3000)"]
   B -- "Mongoose" --> M[("MongoDB Atlas<br/>cards · storeaccounts")]
 ```
 
@@ -69,7 +69,7 @@ El archivo `.env` está en `.gitignore`: las credenciales de la base de datos y 
 
 ## 3. Conexión a MongoDB
 
-El arranque está en `startServer` ([index.ts:48-70](../src/index.ts#L48-L70)):
+El arranque está en `startServer` ([index.ts:46-71](../src/index.ts#L46-L71)):
 
 ```mermaid
 sequenceDiagram
