@@ -1,10 +1,9 @@
 import express from 'express'
-import jwt from 'jsonwebtoken'
-import mongoose from 'mongoose'
-import { config } from '../config.js'
 import { Account } from '../models/account.model.js'
 import { createSession, hashPassword, matchesPassword } from '../services/accounts.js'
+import { requireAdmin, requireSession } from '../middlewares/requireSession.js'
 import { adminCardRoutes } from './cardRoutes.js'
+import { adminOrderRoutes, orderRoutes } from './orderRoutes.js'
 
 const router = express.Router()
 
@@ -45,28 +44,12 @@ router.post('/auth/iniciar-sesion', async (req, res) => {
   res.json(createSession(account))
 })
 
-const requireSession: express.RequestHandler = async (req, res, next) => {
-  const token = (req.get('Authorization') || '').replace(/^Bearer /, '')
-  let claims
-  try {
-    claims = jwt.verify(token, config.jwtSecret)
-  } catch {
-    res.status(401).json({ error: 'Inicia sesión nuevamente.' })
-    return
-  }
-  if (typeof claims === 'string' || !mongoose.isObjectIdOrHexString(claims.sub)) {
-    res.status(401).json({ error: 'Inicia sesión nuevamente.' })
-    return
-  }
-  // La firma acredita el token. La consulta confirma que la cuenta sigue activa.
-  const account = await Account.findOne({ _id: claims.sub, blocked: false, deleted: false, version: claims.v })
-  if (!account) {
-    res.status(401).json({ error: 'Sesión inválida.' })
-    return
-  }
-  res.locals.account = account
-  next()
-}
+// Renovación del token: con un token todavía válido se obtiene uno nuevo que
+// vence en 1 hora más. Pasa por requireSession, así que una cuenta bloqueada,
+// eliminada o con un token ya vencido no puede renovar.
+router.post('/auth/renovar', requireSession, (_req, res) => {
+  res.json(createSession(res.locals.account))
+})
 
 router.patch('/auth/perfil', requireSession, async (req, res) => {
   const nombre = typeof req.body?.nombre === 'string' ? req.body.nombre.trim() : ''
@@ -78,14 +61,13 @@ router.patch('/auth/perfil', requireSession, async (req, res) => {
   res.json({ nombre })
 })
 
-router.use('/admin', requireSession, (_req, res, next) => {
-  if (res.locals.account.rol !== 'admin') {
-    res.status(403).json({ error: 'Acceso restringido.' })
-    return
-  }
-  next()
-})
+// Pedidos del usuario con sesión.
+router.use('/orders', requireSession, orderRoutes)
+
+// Todo /admin exige sesión (401) y rol admin (403).
+router.use('/admin', requireSession, requireAdmin)
 router.use('/admin/cards', adminCardRoutes)
+router.use('/admin/orders', adminOrderRoutes)
 router.get('/admin/users', async (_req, res) => {
   const users = await Account.find({ deleted: false }, 'email nombre blocked rol').lean()
   res.json(users)
@@ -115,14 +97,4 @@ router.delete('/admin/users/:email', async (req, res) => {
   res.json({ ok: true })
 })
 
-const handleError: express.ErrorRequestHandler = (error, _req, res, _next) => {
-  if (error.code === 11000) {
-    res.status(409).json({ error: 'El correo ya está registrado.' })
-    return
-  }
-  const status = error.status || 500
-  const message = status < 500 ? error.message : 'No se pudo completar la operación.'
-  res.status(status).json({ error: message })
-}
-router.use(handleError)
 export default router

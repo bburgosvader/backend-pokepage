@@ -8,6 +8,7 @@ import storeRouter from "./routes/storeRoutes.js";
 import { initializeAccounts } from "./services/accounts.js";
 import testRouter from "./routes/testRoutes.js";
 import cardRouter from "./routes/cardRoutes.js";
+import { handleError } from "./middlewares/errorHandler.js";
 
 const app = express();
 
@@ -17,6 +18,8 @@ app.use(cors({ origin: config.frontendUrls }));
 app.use("/api/v1", storeRouter);
 app.use("/api/v1/test", testRouter);
 app.use("/api/v1/cards", cardRouter);
+// Errores de todas las rutas de la API, incluido el catálogo público.
+app.use("/api", handleError);
 
 const swaggerFile = JSON.parse(readFileSync("./swagger-output.json", "utf-8"));
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerFile));
