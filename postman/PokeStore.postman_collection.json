@@ -1,0 +1,335 @@
+{
+  "info": {
+    "name": "PokeStore API (backend-pokepage)",
+    "description": "Todos los endpoints del backend de PokeStore.\n\nUso rápido:\n1. Ajusta la variable `baseUrl` (local: http://localhost:3000/api/v1, producción: https://backend-pokepage.onrender.com/api/v1).\n2. Ejecuta **Auth > Iniciar sesión (usuario)** y **Auth > Iniciar sesión (admin)**: guardan `token` y `adminToken` automáticamente.\n3. Las rutas de **Admin** usan `adminToken`; Perfil, Renovar token, Pedidos y Test usan `token`.\n\nLos tokens duran 1 hora. En desarrollo la cuenta admin es admin@pokestore.cl / Pokemon123! (en producción depende de POKESTORE_ADMIN_PASSWORD).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000/api/v1" },
+    { "key": "userEmail", "value": "nuevo.usuario@example.com" },
+    { "key": "userPassword", "value": "secreto123" },
+    { "key": "adminEmail", "value": "admin@pokestore.cl" },
+    { "key": "adminPassword", "value": "Pokemon123!" },
+    { "key": "token", "value": "" },
+    { "key": "adminToken", "value": "" },
+    { "key": "cardId", "value": "pikachu" },
+    { "key": "targetEmail", "value": "nuevo.usuario@example.com" },
+    { "key": "orderId", "value": "" }
+  ],
+  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Registro",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  pm.collectionVariables.set('token', pm.response.json().token);",
+                  "}",
+                  "pm.test('Responde 200 con token', () => pm.expect(pm.response.json()).to.have.property('token'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\",\n  \"nombre\": \"Ash Ketchum\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/registro", "host": ["{{baseUrl}}"], "path": ["auth", "registro"] },
+            "description": "Crea una cuenta con rol `user` y devuelve `{ email, nombre, rol, token }`.\n\n- 400: correo/contraseña inválidos, nombre vacío o > 60, contraseña < 6 caracteres.\n- 409: el correo ya está registrado (o es admin@pokestore.cl)."
+          }
+        },
+        {
+          "name": "Iniciar sesión (usuario)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  pm.collectionVariables.set('token', pm.response.json().token);",
+                  "}",
+                  "pm.test('Responde 200 con token', () => pm.expect(pm.response.json()).to.have.property('token'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/iniciar-sesion", "host": ["{{baseUrl}}"], "path": ["auth", "iniciar-sesion"] },
+            "description": "Devuelve `{ email, nombre, rol, token }` y guarda el token en `token`.\n\n- 400: formato de credenciales inválido.\n- 401: credenciales incorrectas, cuenta bloqueada o eliminada."
+          }
+        },
+        {
+          "name": "Iniciar sesión (admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  pm.collectionVariables.set('adminToken', pm.response.json().token);",
+                  "}",
+                  "pm.test('Rol admin', () => pm.expect(pm.response.json().rol).to.eql('admin'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/iniciar-sesion", "host": ["{{baseUrl}}"], "path": ["auth", "iniciar-sesion"] },
+            "description": "Mismo endpoint que el login normal, con la cuenta admin. Guarda el token en `adminToken`."
+          }
+        },
+        {
+          "name": "Actualizar perfil",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"nombre\": \"Ash del Pueblo Paleta\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/perfil", "host": ["{{baseUrl}}"], "path": ["auth", "perfil"] },
+            "description": "Requiere sesión (`token`). Cambia el nombre de la cuenta propia y responde `{ nombre }`.\n\n- 400: nombre vacío o > 60 caracteres.\n- 401: sin token, token vencido o cuenta bloqueada."
+          }
+        },
+        {
+          "name": "Renovar token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  pm.collectionVariables.set('token', pm.response.json().token);",
+                  "}",
+                  "pm.test('Responde 200 con un token nuevo', () => pm.expect(pm.response.json()).to.have.property('token'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/auth/renovar", "host": ["{{baseUrl}}"], "path": ["auth", "renovar"] },
+            "description": "Requiere sesión (`token`). Entrega un token nuevo que vence en 1 hora y lo guarda en `token`.\n\n- 401: token vencido o inválido, o cuenta bloqueada/eliminada."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cartas (público)",
+      "auth": { "type": "noauth" },
+      "item": [
+        {
+          "name": "Listar cartas",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/cards", "host": ["{{baseUrl}}"], "path": ["cards"] },
+            "description": "Devuelve todas las cartas del catálogo."
+          }
+        },
+        {
+          "name": "Obtener carta por id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/cards/{{cardId}}", "host": ["{{baseUrl}}"], "path": ["cards", "{{cardId}}"] },
+            "description": "Busca por el campo `id` de la carta (p. ej. `pikachu`), no por `_id`.\n\n- 404: carta no encontrada."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Pedidos",
+      "description": "Requieren sesión (`token`). Ejecuta antes **Auth > Iniciar sesión (usuario)**.",
+      "item": [
+        {
+          "name": "Crear pedido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('orderId', pm.response.json()._id);",
+                  "}",
+                  "pm.test('Responde 201 con el total calculado', () => pm.expect(pm.response.json()).to.have.property('total'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"id\": \"pikachu\", \"quantity\": 2 },\n    { \"id\": \"charizard\", \"quantity\": 1 }\n  ]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/orders", "host": ["{{baseUrl}}"], "path": ["orders"] },
+            "description": "Crea un pedido. Solo se envían `id` y `quantity` de cada carta: el servidor calcula precios y total con los datos de MongoDB.\n\n- 400: carrito vacío, más de 50 cartas, cantidad fuera de 1–99 o carta inexistente.\n- 401: sin sesión."
+          }
+        },
+        {
+          "name": "Mis pedidos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/orders/mine", "host": ["{{baseUrl}}"], "path": ["orders", "mine"] },
+            "description": "Pedidos de la cuenta actual, del más reciente al más antiguo."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin",
+      "description": "Todas estas rutas requieren un token de una cuenta con rol `admin` (401 sin sesión, 403 si no es admin).",
+      "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+      "item": [
+        {
+          "name": "Cartas",
+          "item": [
+            {
+              "name": "Crear carta",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code === 201) {",
+                      "  pm.collectionVariables.set('cardId', pm.response.json().id);",
+                      "}",
+                      "pm.test('Responde 201', () => pm.response.to.have.status(201));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Bulbasaur\",\n  \"type\": \"planta\",\n  \"price\": 9990,\n  \"image\": \"https://images.pokemontcg.io/base1/44.png\"\n}"
+                },
+                "url": { "raw": "{{baseUrl}}/admin/cards", "host": ["{{baseUrl}}"], "path": ["admin", "cards"] },
+                "description": "Crea una carta con `id` UUID y guarda ese id en `cardId`.\n\nReglas: `name` 1-40 caracteres; `type` ∈ fuego, agua, planta, electrico, psiquico, normal, lucha; `price` entero > 0; `image` opcional (por defecto `/img/poke-bola.png`).\n\n- 400: datos inválidos."
+              }
+            },
+            {
+              "name": "Actualizar carta",
+              "request": {
+                "method": "PUT",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Bulbasaur\",\n  \"type\": \"planta\",\n  \"price\": 12990,\n  \"image\": \"https://images.pokemontcg.io/base1/44.png\"\n}"
+                },
+                "url": { "raw": "{{baseUrl}}/admin/cards/{{cardId}}", "host": ["{{baseUrl}}"], "path": ["admin", "cards", "{{cardId}}"] },
+                "description": "Reemplaza los datos de la carta `cardId` (mismas reglas que al crear).\n\n- 400: datos inválidos.\n- 404: carta no encontrada."
+              }
+            },
+            {
+              "name": "Eliminar carta",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": { "raw": "{{baseUrl}}/admin/cards/{{cardId}}", "host": ["{{baseUrl}}"], "path": ["admin", "cards", "{{cardId}}"] },
+                "description": "Elimina la carta `cardId`. Responde `{ ok: true }` (también si no existía)."
+              }
+            },
+            {
+              "name": "Restablecer catálogo",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": { "raw": "{{baseUrl}}/admin/cards/reset", "host": ["{{baseUrl}}"], "path": ["admin", "cards", "reset"] },
+                "description": "⚠️ Borra todas las cartas y vuelve a cargar el catálogo original (`originalCards.ts`). Responde `{ ok: true }`."
+              }
+            }
+          ]
+        },
+        {
+          "name": "Usuarios",
+          "item": [
+            {
+              "name": "Listar usuarios",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": { "raw": "{{baseUrl}}/admin/users", "host": ["{{baseUrl}}"], "path": ["admin", "users"] },
+                "description": "Lista las cuentas no eliminadas con `email`, `nombre`, `blocked` y `rol`."
+              }
+            },
+            {
+              "name": "Bloquear / desbloquear usuario",
+              "request": {
+                "method": "PATCH",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": { "mode": "raw", "raw": "{\n  \"blocked\": true\n}" },
+                "url": { "raw": "{{baseUrl}}/admin/users/{{targetEmail}}", "host": ["{{baseUrl}}"], "path": ["admin", "users", "{{targetEmail}}"] },
+                "description": "Cambia `blocked` (true/false) e invalida los tokens del usuario. Responde `{ ok: true }`.\n\n- 400: `blocked` no es booleano o el admin intenta bloquearse a sí mismo.\n- 404: usuario no encontrado."
+              }
+            },
+            {
+              "name": "Eliminar usuario",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": { "raw": "{{baseUrl}}/admin/users/{{targetEmail}}", "host": ["{{baseUrl}}"], "path": ["admin", "users", "{{targetEmail}}"] },
+                "description": "Eliminación lógica (deleted + blocked) e invalida sus tokens. Responde `{ ok: true }`.\n\n- 400: el admin intenta eliminarse a sí mismo."
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedidos",
+          "item": [
+            {
+              "name": "Listar pedidos",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": { "raw": "{{baseUrl}}/admin/orders", "host": ["{{baseUrl}}"], "path": ["admin", "orders"] },
+                "description": "Todos los pedidos de todos los usuarios, del más reciente al más antiguo."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Test",
+      "item": [
+        {
+          "name": "Ruta protegida de prueba",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/test", "host": ["{{baseUrl}}"], "path": ["test"] },
+            "description": "Verifica un token (solo firma y vencimiento) y devuelve su contenido en `user`.\n\n- 401: sin token.\n- 403: token inválido o vencido."
+          }
+        }
+      ]
+    }
+  ]
+}
