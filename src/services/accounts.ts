@@ -27,10 +27,14 @@ export function createSession(account: InstanceType<typeof Account>) {
 
 export async function initializeAccounts() {
   await Account.init()
-  const seeds = initialUsers.map(user => ({
-    email: user.email, nombre: user.nombre, password: user.contraseña, rol: user.rol
-  }))
   const development = process.env.NODE_ENV !== 'production'
+  // Las cuentas de usersRepository.ts tienen la contraseña escrita en el código,
+  // por eso solo se crean en desarrollo, nunca en producción.
+  const seeds = development
+    ? initialUsers.map(user => ({
+        email: user.email, nombre: user.nombre, password: user.contraseña, rol: user.rol as string
+      }))
+    : []
   const adminPassword = process.env.POKESTORE_ADMIN_PASSWORD || (development ? 'Pokemon123!' : undefined)
   if (adminPassword) {
     seeds.push({ email: 'admin@pokestore.cl', nombre: 'Administrador', password: adminPassword, rol: 'admin' })

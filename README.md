@@ -91,22 +91,27 @@ src/
 ├── config.ts                 # Lectura y validación de variables de entorno
 ├── originalCards.ts          # Catálogo inicial de cartas (se usa en el seed y al restablecer)
 ├── middlewares/
+│   ├── requireSession.ts     # Verificación de JWT + cuenta activa (requireSession) y rol admin (requireAdmin)
+│   ├── errorHandler.ts       # Respuestas de error { error } para toda la API
 │   └── validarTokenMiddleware.ts   # Verificación de JWT para /api/v1/test
 ├── migrations/
 │   └── seed.ts               # Carga de datos iniciales (cartas y cuentas)
 ├── models/
 │   ├── account.model.ts      # Cuentas de usuario (colección storeaccounts)
-│   └── card.model.ts         # Cartas (colección cards)
+│   ├── card.model.ts         # Cartas (colección cards)
+│   └── order.model.ts        # Pedidos (colección orders)
 ├── repositories/
 │   └── usersRepository.ts    # Usuarios semilla
 ├── routes/
 │   ├── storeRoutes.ts        # Autenticación, perfil y administración
 │   ├── cardRoutes.ts         # Catálogo público y CRUD de cartas (admin)
+│   ├── orderRoutes.ts        # Pedidos del usuario y listado para el admin
 │   └── testRoutes.ts         # Ruta protegida de prueba
 ├── services/
 │   └── accounts.ts           # Hash de contraseñas, creación de sesiones y cuentas iniciales
 └── types/                    # Tipos compartidos y extensión de Request de Express
 swagger-output.json           # Especificación OpenAPI que sirve /api-docs
+postman/                      # Colección y entornos (local y producción) de Postman
 ```
 
 ## Endpoints del backend
@@ -120,14 +125,34 @@ Todas las rutas tienen el prefijo `/api/v1`.
 | `POST` | `/auth/registro` | — | Registra un usuario. Cuerpo: `{ email, password, nombre }`. La contraseña debe tener al menos 6 caracteres. |
 | `POST` | `/auth/iniciar-sesion` | — | Inicia sesión. Cuerpo: `{ email, password }`. |
 | `PATCH` | `/auth/perfil` | Usuario | Cambia el nombre. Cuerpo: `{ nombre }`. |
+| `POST` | `/auth/renovar` | Usuario | Entrega un token nuevo (1 hora más) a partir de uno todavía válido. |
 
-Registro e inicio de sesión responden con:
+Registro, inicio de sesión y renovación responden con:
 
 ```json
 { "email": "ash@pokestore.cl", "nombre": "Ash", "rol": "user", "token": "<jwt>" }
 ```
 
-Las rutas protegidas reciben el token en la cabecera `Authorization: Bearer <token>`. Los tokens vencen en 1 hora. Si un administrador bloquea o elimina una cuenta, sus tokens dejan de ser válidos de inmediato.
+Las rutas protegidas reciben el token en la cabecera `Authorization: Bearer <token>`. Los tokens vencen en 1 hora; el frontend los renueva automáticamente con `/auth/renovar` antes de que venzan. Si un administrador bloquea o elimina una cuenta, sus tokens dejan de ser válidos de inmediato y ya no se pueden renovar.
+
+### Pedidos (requieren sesión)
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/orders` | Crea un pedido con el carrito. Cuerpo: `{ items: [{ id, quantity }] }`. |
+| `GET` | `/orders/mine` | Lista los pedidos de la cuenta actual, del más reciente al más antiguo. |
+
+El cliente solo envía qué cartas y cuántas: el servidor toma el nombre y el precio de MongoDB y calcula el total, así no se pueden alterar los precios desde el navegador. Cada pedido guarda una copia del nombre y del precio, para que no cambie si después se edita la carta. Responde `400` si el carrito está vacío, tiene más de 50 cartas, una cantidad está fuera de 1–99 o una carta no existe.
+
+```json
+{
+  "_id": "6b1dbc0ccb802190e88a877f",
+  "email": "ash@pokestore.cl",
+  "items": [{ "cardId": "pikachu", "name": "Pikachu", "price": 15000, "image": "https://…", "quantity": 2 }],
+  "total": 30000,
+  "createdAt": "2026-12-12T21:26:36.867Z"
+}
+```
 
 ### Cartas (públicas)
 
@@ -153,6 +178,7 @@ Una carta tiene esta forma:
 | `GET` | `/admin/users` | Lista los usuarios no eliminados. |
 | `PATCH` | `/admin/users/:email` | Bloquea o desbloquea un usuario. Cuerpo: `{ blocked: true \| false }`. |
 | `DELETE` | `/admin/users/:email` | Elimina un usuario (eliminación lógica). |
+| `GET` | `/admin/orders` | Lista los pedidos de todos los usuarios. |
 
 Sin token, estas rutas responden `401`; con el token de una cuenta que no es admin, `403`.
 
@@ -173,7 +199,7 @@ Un administrador no puede bloquearse ni eliminarse a sí mismo.
 
 ### Errores
 
-Los errores se devuelven como `{ "error": "mensaje" }` con el código HTTP correspondiente: `400` datos inválidos, `401` sin sesión o credenciales incorrectas, `403` sin permisos, `404` no encontrado y `409` correo ya registrado.
+Los errores se devuelven como `{ "error": "mensaje" }` con el código HTTP correspondiente: `400` datos inválidos (incluido un cuerpo que no es JSON válido), `401` sin sesión o credenciales incorrectas, `403` sin permisos, `404` no encontrado y `409` correo ya registrado. Un solo manejador de errores ([src/middlewares/errorHandler.ts](src/middlewares/errorHandler.ts)) atiende todas las rutas de `/api`; los errores internos responden `500` con un mensaje genérico.
 
 ## Rutas del frontend
 
@@ -188,10 +214,13 @@ Páginas de la aplicación React y los endpoints del backend que usa cada una:
 | `/login` | Inicio de sesión | Público | `POST /auth/iniciar-sesion` |
 | `/registro` | Crear cuenta | Público | `POST /auth/registro` |
 | `/recuperar` | Recuperar contraseña (aún no disponible) | Público | — |
-| `/mi-cuenta` | Datos del usuario y sus pedidos | Usuario con sesión | `PATCH /auth/perfil` |
-| `/admin` | Panel de administración de cartas y usuarios | Solo `admin` | `GET /cards` y todas las rutas `/admin/*` |
+| `/mi-cuenta` | Datos del usuario y sus pedidos | Usuario con sesión | `PATCH /auth/perfil`, `GET /orders/mine` |
+| `/admin` | Panel de administración de cartas, usuarios y pedidos | Solo `admin` | `GET /cards` y todas las rutas `/admin/*` |
+| Carrito (en todas las páginas) | Confirmar pedido | Usuario con sesión | `POST /orders` |
 
-El frontend guarda la sesión (`email`, `nombre`, `rol` y `token`) en `localStorage` si se marca "Recordarme", o en `sessionStorage` si no. Envía el token en la cabecera `Authorization` de las rutas protegidas. El carrito y los pedidos se guardan solo en el navegador.
+Todas las páginas con sesión usan además `POST /auth/renovar` para renovar el token antes de que venza.
+
+El frontend guarda la sesión (`email`, `nombre`, `rol` y `token`) en `localStorage` si se marca "Recordarme", o en `sessionStorage` si no. Envía el token en la cabecera `Authorization` de las rutas protegidas. El carrito se guarda en el navegador hasta confirmar el pedido; los pedidos se guardan en el backend.
 
 En el frontend, la URL del backend se define con la variable `VITE_API_URL` (por defecto, `http://localhost:3000`).
 
@@ -199,9 +228,12 @@ En el frontend, la URL del backend se define con la variable `VITE_API_URL` (por
 
 Al arrancar (o al ejecutar `npm run seed`), el servidor crea las cuentas que todavía no existen. Las cuentas que ya existen, incluidas las bloqueadas o eliminadas, no se modifican.
 
-- **Siempre:** los usuarios definidos en `src/repositories/usersRepository.ts`.
 - **Administrador:** `admin@pokestore.cl`, con la contraseña de `POKESTORE_ADMIN_PASSWORD`. En desarrollo, si la variable no está definida, la contraseña es `Pokemon123!`.
-- **Solo en desarrollo:** `ignacio@pokestore.cl`, `bryan@pokestore.cl` y `felipe@pokestore.cl`, con la contraseña `123456`.
+- **Solo en desarrollo:**
+  - `ignacio@pokestore.cl`, `bryan@pokestore.cl` y `felipe@pokestore.cl` (rol `user`), con la contraseña `123456`.
+  - Los usuarios de `src/repositories/usersRepository.ts` (`@example.com`, rol `admin`). Tienen la contraseña escrita en el código, por eso no se crean con `NODE_ENV=production`.
+
+Si esas cuentas `@example.com` ya se crearon antes en la base de producción, hay que eliminarlas a mano (desde el panel de administración o en MongoDB Atlas): este cambio evita crearlas, pero no borra las existentes.
 
 ## Documentación Swagger
 
@@ -212,6 +244,10 @@ Para probar las rutas protegidas:
 1. Ejecuta `POST /api/v1/auth/iniciar-sesion` con una cuenta (por ejemplo, la de admin).
 2. Copia el `token` de la respuesta.
 3. Pulsa **Authorize** y pega el token, sin escribir `Bearer`.
+
+## Postman
+
+La carpeta [postman/](postman/) tiene la colección con todos los endpoints y dos entornos (`Local` y `Produccion`). Al importarla, ejecuta primero **Auth > Iniciar sesión (usuario)** y **Auth > Iniciar sesión (admin)**: guardan los tokens en las variables `token` y `adminToken`, que usan el resto de las peticiones.
 
 `swagger-output.json` se mantiene a mano. No ejecutes `swagger.js`: es el generador antiguo y sobrescribiría el archivo con una versión desactualizada.
 
